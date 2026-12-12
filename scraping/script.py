@@ -5,6 +5,7 @@ from config.redisClient import redisClient
 from redis.exceptions import RedisError
 from datetime import datetime, timedelta
 
+import base64
 import json
 import re
 import models.models as models
@@ -26,23 +27,35 @@ def fetch_mawaqit(masjid_id: str):
 
     url = f"https://mawaqit.net/fr/{masjid_id}"
     r = requests.get(url)
+    soup = BeautifulSoup(r.text, 'html.parser')
+    title = soup.title.get_text(' ', strip=True) if soup.title else "<no title>"
+    print(f"HTTP {r.status_code} | URL finale: {r.url} | Titre: {title}")
 
     if r.status_code == 200:
-        soup = BeautifulSoup(r.text, 'html.parser')
+        payload_tag = soup.find('script', id='screen-payload')
+        if payload_tag:
+            encoded_payload = base64.b64decode(payload_tag.get_text(strip=True))
+            key = b'k3Yq9vT2mW8xR4pL7nB1cZ6hJ0sD5fGa'
+            decoded_payload = bytes(
+                encoded_payload[index]
+                ^ encoded_payload[(index - 16) % 16]
+                ^ key[(index - 16) % len(key)]
+                for index in range(16, len(encoded_payload))
+            )
+            conf_data = json.loads(decoded_payload.decode('utf-8'))
+        else:
+            search_string = r'(?:var|let)\s+confData\s*=\s*(.*?);'
+            script_tag = soup.find('script', string=re.compile(search_string, re.DOTALL))
 
-        # 🔥 FIX IMPORTANT
-        searchString = r'(?:var|let)\s+confData\s*=\s*(.*?);'
-        script_tag = soup.find('script', string=re.compile(searchString, re.DOTALL))
+            if not script_tag:
+                raise HTTPException(status_code=500, detail="confData script not found")
 
-        if not script_tag:
-            raise HTTPException(status_code=500, detail="confData script not found")
+            match = re.search(search_string, script_tag.string, re.DOTALL)
 
-        match = re.search(searchString, script_tag.string, re.DOTALL)
+            if not match:
+                raise HTTPException(status_code=500, detail="confData not extracted")
 
-        if not match:
-            raise HTTPException(status_code=500, detail="confData not extracted")
-
-        conf_data = json.loads(match.group(1))
+            conf_data = json.loads(match.group(1))
 
         if redisClient is not None:
             try:
@@ -69,16 +82,27 @@ def get_prayer_times_of_the_day(masjid_id):
     times = confData.get("times", [])
     shuruq = confData.get("shuruq")
 
-    if len(times) < 5:
+    if len(times) >= 5:
+        prayer_times = [times[0], shuruq, *times[1:5]]
+    else:
+        now = datetime.now()
+        calendar = confData.get("calendar", [])
+        prayer_times = (
+            calendar[now.month - 1].get(str(now.day), [])
+            if len(calendar) >= now.month
+            else []
+        )
+
+    if len(prayer_times) < 6:
         raise HTTPException(status_code=500, detail="Invalid prayer data")
 
     prayer_time = models.PrayerTimes(
-        fajr=times[0],
-        sunrise=shuruq,
-        dohr=times[1],
-        asr=times[2],
-        maghreb=times[3],
-        icha=times[4]
+        fajr=prayer_times[0],
+        sunrise=prayer_times[1],
+        dohr=prayer_times[2],
+        asr=prayer_times[3],
+        maghreb=prayer_times[4],
+        icha=prayer_times[5]
     )
 
     return prayer_time.dict()
