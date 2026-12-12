@@ -23,7 +23,9 @@ def fetch_mawaqit(masjid_id: str):
             print("Error when reading from cache")
 
         if retrieved_data:
-            return json.loads(retrieved_data)
+            cached_data = json.loads(retrieved_data)
+            if cached_data.get("mosque_name"):
+                return cached_data
 
     url = f"https://mawaqit.net/fr/{masjid_id}"
     r = requests.get(url)
@@ -57,6 +59,11 @@ def fetch_mawaqit(masjid_id: str):
 
             conf_data = json.loads(match.group(1))
 
+        mosque_heading = soup.find('h1')
+        conf_data['mosque_name'] = (
+            mosque_heading.get_text(' ', strip=True) if mosque_heading else masjid_id
+        )
+
         if redisClient is not None:
             try:
                 redisClient.set(masjid_id, json.dumps(conf_data), ex=WEEK_IN_SECONDS)
@@ -76,6 +83,25 @@ def fetch_mawaqit(masjid_id: str):
 def get_prayer_times_of_the_day(masjid_id):
     confData = fetch_mawaqit(masjid_id)
 
+    return _get_prayer_times(confData)
+
+
+def get_daily_summary(masjid_id):
+    conf_data = fetch_mawaqit(masjid_id)
+    jumua_times = [
+        conf_data.get(key)
+        for key in ("jumua", "jumua2", "jumua3")
+        if conf_data.get(key)
+    ]
+
+    return {
+        "mosque_name": conf_data.get("mosque_name", masjid_id),
+        "prayer_times": _get_prayer_times(conf_data),
+        "jumua_times": jumua_times,
+    }
+
+
+def _get_prayer_times(confData):
     if not confData:
         raise HTTPException(status_code=500, detail="No data")
 

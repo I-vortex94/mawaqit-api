@@ -5,9 +5,6 @@ from typing import List
 import scraping.script as script
 import models.models as models
 
-from datetime import datetime
-import pytz
-
 router = APIRouter(prefix="/api/v1")
 
 
@@ -18,16 +15,10 @@ def read_root():
     }
 
 
-@router.get("/{masjid_id}/", status_code=200, summary="get raw data")
-def get_raw_data(masjid_id: str):
+@router.get("/{masjid_id}/", status_code=200, summary="get today's prayer summary")
+def get_daily_summary(masjid_id: str):
     try:
-        r = script.fetch_mawaqit(masjid_id)
-        paris_time = datetime.now(pytz.timezone("Europe/Paris")).strftime("%H:%M")
-
-        return {
-            "rawdata": r,
-            "time": paris_time
-        }
+        return script.get_daily_summary(masjid_id)
 
     except Exception as e:
         return {"error": getattr(e, "detail", str(e))}
