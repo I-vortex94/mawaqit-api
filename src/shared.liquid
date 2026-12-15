@@ -1,0 +1,9 @@
+{%- assign heures = prayer_times.fajr | append: "," | append: prayer_times.sunrise | append: "," | append: prayer_times.dohr | append: "," | append: prayer_times.asr | append: "," | append: prayer_times.maghreb | append: "," | append: prayer_times.icha | split: "," -%}
+{%- assign prayer_names = "Fajr,Shuruq,Dohr,Asr,Maghrib,Isha" | split: "," -%}
+{%- assign now_total = "now" | date: "%s" | plus: trmnl.user.utc_offset | date: "%H%M" | plus: 0 -%}
+{%- assign prochaine = "" -%}
+{%- for h in heures -%}
+  {%- assign h_total = h | remove: ":" | plus: 0 -%}
+  {%- if h_total > now_total and prochaine == "" -%}{%- assign prochaine = h -%}{%- endif -%}
+{%- endfor -%}
+{%- if prochaine == "" -%}{%- assign prochaine = heures[0] -%}{%- endif -%}

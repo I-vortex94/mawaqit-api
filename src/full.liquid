@@ -1,0 +1,21 @@
+<div class="layout layout--col gap">
+  <div class="grid grid--cols-2 lg:grid--cols-2 gap">
+    {%- for pt in heures -%}
+    {%- assign is_next = false -%}
+    {%- if pt == prochaine -%}{%- assign is_next = true -%}{%- endif -%}
+    <div class="item {% if is_next %}bg--black rounded{% endif %} p--2">
+      <div class="meta"></div>
+      <div class="content">
+        <span class="value value--xlarge lg:value--xxxlarge value--tnums {% if is_next %}label--inverted{% endif %}">{{ pt }}</span>
+        <span class="label label--medium lg:label--large {% if is_next %}label--inverted{% endif %}">{{ prayer_names[forloop.index0] }}</span>
+      </div>
+    </div>
+    {%- endfor -%}
+  </div>
+</div>
+
+<div class="title_bar">
+  <img class="image" src="https://trmnl.com/images/plugins/trmnl--render.svg">
+  <span class="title">{{ mosque_name }}</span>
+  <span class="instance">Jumua : {{ jumua_times | join: " · " }}</span>
+</div>
